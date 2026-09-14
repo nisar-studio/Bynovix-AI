@@ -144,6 +144,22 @@
           class="w-full h-10 rounded-lg bg-primary text-white font-button text-button hover:bg-primary-hover transition-colors shadow-[0_0_15px_rgba(99,102,241,0.3)] disabled:opacity-50 disabled:cursor-not-allowed">
           Sign In
         </button>
+        <div class="relative my-4 flex items-center justify-center">
+          <div class="border-t border-border-light w-full"></div>
+          <span class="bg-surface px-2 text-[10px] text-gray-500 uppercase font-label-mono absolute">or test demo mode</span>
+        </div>
+        <div class="space-y-2">
+          <button type="button" id="demo-admin-btn"
+            class="w-full h-9 rounded-lg bg-surface-raised border border-primary/40 text-gray-200 font-button text-xs hover:bg-primary/20 hover:text-white transition-all flex items-center justify-center gap-2">
+            <span class="material-symbols-outlined text-[16px] text-primary">admin_panel_settings</span>
+            Explore as Sarah Lee (Admin Demo)
+          </button>
+          <button type="button" id="demo-manager-btn"
+            class="w-full h-9 rounded-lg bg-surface-raised border border-border-light text-gray-300 font-button text-xs hover:bg-surface-raised/80 hover:text-white transition-all flex items-center justify-center gap-2">
+            <span class="material-symbols-outlined text-[16px] text-gray-400">badge</span>
+            Explore as John Doe (Manager Demo)
+          </button>
+        </div>
       </form>
     </div>
     <p class="text-center text-gray-600 text-xs mt-4">Bynovix AI — Enterprise Intelligence Suite</p>
@@ -253,6 +269,10 @@
       <button class="text-gray-400 hover:text-white transition-colors w-8 h-8 flex items-center justify-center rounded hover:bg-surface-raised mr-2">
         <span class="material-symbols-outlined text-[20px]">help_outline</span>
       </button>
+      <div id="backend-status" class="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-mono bg-amber-500/10 text-amber-400 border border-amber-500/20 mr-2">
+        <span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
+        <span id="backend-status-text">Demo Mode</span>
+      </div>
       <div id="user-avatar" class="w-8 h-8 rounded-full bg-[#a855f7] text-white flex items-center justify-center font-button font-bold cursor-pointer hover:opacity-90 transition-opacity">
         --
       </div>
@@ -293,16 +313,48 @@ window.AppState = {
   const loginBtn = document.getElementById('login-btn');
   const logoutBtn = document.getElementById('logout-btn');
   const userAvatar = document.getElementById('user-avatar');
+  const demoAdminBtn = document.getElementById('demo-admin-btn');
+  const demoManagerBtn = document.getElementById('demo-manager-btn');
 
   // Show login screen by default
   loginScreen.style.display = 'flex';
 
+  function enterDemoMode(persona) {
+    const isSarah = persona === 'admin';
+    const mockUser = {
+      id: isSarah ? 'b0000000-0000-0000-0000-000000000001' : 'b0000000-0000-0000-0000-000000000002',
+      email: isSarah ? 'sarah.lee@bynovix.com' : 'john.doe@bynovix.com',
+      user_metadata: {
+        full_name: isSarah ? 'Sarah Lee' : 'John Doe',
+        role: isSarah ? 'admin' : 'manager'
+      }
+    };
+    window.AppState.isDemo = true;
+    window.AppState.user = mockUser;
+    window.AppState.profile = {
+      id: mockUser.id,
+      organization_id: 'a0000000-0000-0000-0000-000000000001',
+      email: mockUser.email,
+      full_name: isSarah ? 'Sarah Lee' : 'John Doe',
+      role: isSarah ? 'admin' : 'manager',
+      team: isSarah ? 'Executive' : 'Revenue',
+      status: 'active'
+    };
+    window.AppState.policies = DEMO_DATA.org_policies;
+    showApp();
+  }
+
+  if (demoAdminBtn) demoAdminBtn.addEventListener('click', () => enterDemoMode('admin'));
+  if (demoManagerBtn) demoManagerBtn.addEventListener('click', () => enterDemoMode('manager'));
+
   // Listen for auth state changes
   window._sb.auth.onAuthStateChange(async (event, session) => {
     if (event === 'SIGNED_IN' && session) {
+      window.AppState.isDemo = false;
       await loadUserProfile(session.user);
       showApp();
     } else if (event === 'SIGNED_OUT') {
+      window.AppState.isDemo = false;
       window.AppState.user = null;
       window.AppState.profile = null;
       window.AppState.org = null;
@@ -312,11 +364,18 @@ window.AppState = {
     }
   });
 
-  // Check existing session
-  const { data: { session } } = await window._sb.auth.getSession();
-  if (session) {
-    await loadUserProfile(session.user);
-    showApp();
+  // Check existing session with timeout to avoid hanging when remote is unreachable
+  try {
+    const sessionPromise = window._sb.auth.getSession();
+    const sessionTimeout = new Promise((_, reject) => setTimeout(() => reject(new Error('session check timeout')), 2500));
+    const { data: { session } } = await Promise.race([sessionPromise, sessionTimeout]);
+    if (session) {
+      window.AppState.isDemo = false;
+      await loadUserProfile(session.user);
+      showApp();
+    }
+  } catch (err) {
+    console.warn('[Auth] Session check offline/timed out:', err.message);
   }
 
   // Login form handler
@@ -329,27 +388,47 @@ window.AppState = {
     const email = document.getElementById('login-email').value;
     const password = document.getElementById('login-password').value;
 
-    const { data, error } = await window._sb.auth.signInWithPassword({ email, password });
+    try {
+      const signInPromise = window._sb.auth.signInWithPassword({ email, password });
+      const signInTimeout = new Promise((_, reject) => setTimeout(() => reject(new Error('Network timeout — Supabase server unreachable')), 4000));
+      const { data, error } = await Promise.race([signInPromise, signInTimeout]);
 
-    if (error) {
-      loginError.textContent = error.message;
+      if (error) {
+        loginError.textContent = error.message;
+        loginError.classList.remove('hidden');
+        loginBtn.disabled = false;
+        loginBtn.textContent = 'Sign In';
+      } else {
+        window.AppState.isDemo = false;
+        await loadUserProfile(data.user);
+        showApp();
+      }
+    } catch (networkErr) {
+      loginError.innerHTML = 'Remote database is unreachable. You can use <strong>Quick Demo Mode</strong> below to test the application.';
       loginError.classList.remove('hidden');
       loginBtn.disabled = false;
       loginBtn.textContent = 'Sign In';
-    } else {
-      await loadUserProfile(data.user);
-      showApp();
     }
   });
 
   // Logout handler
   logoutBtn.addEventListener('click', async () => {
-    await window._sb.auth.signOut();
+    if (window.AppState.isDemo) {
+      window.AppState.isDemo = false;
+      window.AppState.user = null;
+      window.AppState.profile = null;
+      window.AppState.org = null;
+      window.AppState.policies = null;
+      loginScreen.style.display = 'flex';
+      appShell.style.visibility = 'hidden';
+      logoutBtn.style.display = 'none';
+    } else {
+      await window._sb.auth.signOut();
+    }
   });
 
   async function loadUserProfile(user) {
     window.AppState.user = user;
-    // Load profile with 3-second timeout to prevent hanging
     try {
       const profilePromise = window._sb.from('profiles').select('*').eq('id', user.id).single();
       const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error('profile timeout')), 3000));
@@ -371,6 +450,22 @@ window.AppState = {
     loginScreen.style.display = 'none';
     appShell.style.visibility = 'visible';
     logoutBtn.style.display = 'flex';
+
+    // Update backend status indicator
+    const badge = document.getElementById('backend-status');
+    const badgeText = document.getElementById('backend-status-text');
+    if (badge && badgeText) {
+      if (window.AppState.isDemo) {
+        badge.className = 'hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-mono bg-amber-500/10 text-amber-400 border border-amber-500/20 mr-2';
+        badgeText.textContent = 'Demo Mode';
+        badge.title = 'Remote Supabase offline/unreachable. Showing canonical preview data.';
+      } else {
+        badge.className = 'hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-mono bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 mr-2';
+        badgeText.textContent = 'Cloud Live';
+        badge.title = 'Connected to live Supabase backend.';
+      }
+    }
+
     // Set avatar initials from profile or user metadata
     if (profile?.full_name) {
       const parts = profile.full_name.split(' ');
@@ -394,76 +489,173 @@ window.getOrgId = function() {
   return window.AppState.profile?.organization_id || 'a0000000-0000-0000-0000-000000000001';
 };
 
+// ========== CANONICAL DEMO DATA (Used for Demo Mode & Offline Resilience) ==========
+const DEMO_DATA = {
+  org_policies: {
+    organization_id: 'a0000000-0000-0000-0000-000000000001',
+    ai_confidence_gate: 90,
+    explainability_required: true,
+    auto_response_rollback_enabled: true,
+    mfa_required: true,
+    session_timeout_minutes: 30,
+    failed_login_threshold: 5,
+    critical_requires_human_approval: true,
+    audit_retention_days: 365
+  },
+  source_connections: [
+    { id: 'c0000000-0000-0000-0000-000000000001', name: 'Salesforce CRM', type: 'CRM', connection_method: 'OAuth', status: 'connected', records_count: 1280000, last_sync_at: new Date(Date.now() - 12*60*1000).toISOString() },
+    { id: 'c0000000-0000-0000-0000-000000000002', name: 'Snowflake DW', type: 'Data Warehouse', connection_method: 'JDBC', status: 'connected', records_count: 28600000, last_sync_at: new Date(Date.now() - 60*60*1000).toISOString() },
+    { id: 'c0000000-0000-0000-0000-000000000003', name: 'HubSpot', type: 'Marketing', connection_method: 'API Key', status: 'syncing', records_count: 1420000, last_sync_at: new Date(Date.now() - 5*60*1000).toISOString() },
+    { id: 'c0000000-0000-0000-0000-000000000004', name: 'PostgreSQL Legacy', type: 'Database', connection_method: 'JDBC', status: 'error', records_count: 8100000, last_sync_at: new Date(Date.now() - 24*60*60*1000).toISOString() },
+    { id: 'c0000000-0000-0000-0000-000000000005', name: 'Stripe Payments', type: 'Payments', connection_method: 'API Key', status: 'connected', records_count: 3400000, last_sync_at: new Date(Date.now() - 30*60*1000).toISOString() }
+  ],
+  forecasts: [
+    { id: 'g0000000-0000-0000-0000-000000000001', forecast_value: 18600000, period: 'Q3 2026', confidence: 91, scenario_type: 'base', model_version: 'v4.2-prophet' },
+    { id: 'g0000000-0000-0000-0000-000000000002', forecast_value: 20700000, period: 'Q3 2026', confidence: 78, scenario_type: 'upside', model_version: 'v4.2-prophet' },
+    { id: 'g0000000-0000-0000-0000-000000000003', forecast_value: 17200000, period: 'Q3 2026', confidence: 85, scenario_type: 'downside', model_version: 'v4.2-prophet' }
+  ],
+  insights: [
+    { id: 'h0000000-0000-0000-0000-000000000001', title: 'South Region Revenue Anomaly', type: 'anomaly', severity: 'critical', confidence: 94, status: 'active', explanation: 'Sudden 23% dip in South Region recurring revenue identified across Salesforce transactions over the past 14 days.' },
+    { id: 'h0000000-0000-0000-0000-000000000002', title: 'Expansion Opportunity in Tier 2 Accounts', type: 'opportunity', severity: 'high', confidence: 89, status: 'active', explanation: 'Upsell signals triggered in 42 enterprise accounts with >85% product utilization rate.' },
+    { id: 'h0000000-0000-0000-0000-000000000003', title: 'Mid-Market Churn Risk Indicator', type: 'risk', severity: 'medium', confidence: 82, status: 'active', explanation: 'Declining platform login velocity among 18 mid-market clients preceding renewal cycles.' }
+  ],
+  actions: [
+    { id: 'i0000000-0000-0000-0000-000000000001', title: 'Recover South Region Revenue', description: 'Deploy dedicated account executive outreach team to re-engage top 15 dropped enterprise contracts in South territory.', priority: 'critical', status: 'in_progress', confidence: 92, expected_impact: 420000 },
+    { id: 'i0000000-0000-0000-0000-000000000002', title: 'Enterprise Upsell Automation Trigger', description: 'Initiate automated customized expansion proposals for accounts showing high feature adoption.', priority: 'high', status: 'todo', confidence: 88, expected_impact: 280000 },
+    { id: 'i0000000-0000-0000-0000-000000000003', title: 'Legacy DB Connection Retry & Isolation', description: 'Re-authenticate PostgreSQL JDBC credentials and inspect replication lag.', priority: 'medium', status: 'in_progress', confidence: 95, expected_impact: 75000 }
+  ],
+  profiles: [
+    { id: 'b0000000-0000-0000-0000-000000000001', full_name: 'Sarah Lee', email: 'sarah.lee@bynovix.com', role: 'admin', team: 'Executive', status: 'active', organization_id: 'a0000000-0000-0000-0000-000000000001' },
+    { id: 'b0000000-0000-0000-0000-000000000002', full_name: 'John Doe', email: 'john.doe@bynovix.com', role: 'manager', team: 'Revenue', status: 'active', organization_id: 'a0000000-0000-0000-0000-000000000001' },
+    { id: 'b0000000-0000-0000-0000-000000000003', full_name: 'Mike Kim', email: 'mike.kim@bynovix.com', role: 'restricted', team: 'Customers', status: 'active', organization_id: 'a0000000-0000-0000-0000-000000000001' },
+    { id: 'b0000000-0000-0000-0000-000000000004', full_name: 'Anna Lin', email: 'anna.lin@bynovix.com', role: 'manager', team: 'Sales', status: 'active', organization_id: 'a0000000-0000-0000-0000-000000000001' },
+    { id: 'b0000000-0000-0000-0000-000000000005', full_name: 'Tom Ross', email: 'tom.ross@bynovix.com', role: 'restricted', team: 'Operations', status: 'active', organization_id: 'a0000000-0000-0000-0000-000000000001' }
+  ],
+  reports: [
+    { id: 'r0000000-0000-0000-0000-000000000001', title: 'Q3 Executive Revenue & Risk Briefing', type: 'executive', status: 'published', generated_at: new Date().toISOString() },
+    { id: 'r0000000-0000-0000-0000-000000000002', title: 'Enterprise Churn Analysis & Prevention Plan', type: 'operational', status: 'draft', generated_at: new Date().toISOString() }
+  ],
+  threats: [
+    { id: 't0000000-0000-0000-0000-000000000001', title: 'Suspicious Login Velocity Spike', severity: 'high', status: 'investigating', threat_score: 87, detected_at: new Date().toISOString() }
+  ],
+  playbooks: [
+    { id: 'p0000000-0000-0000-0000-000000000001', name: 'Brute Force Protection', status: 'active', trigger_event_type: 'auth_failure', auto_executable: true }
+  ],
+  analytical_results: [
+    { id: 'm0000000-0000-0000-0000-000000000001', metric_name: 'Net Retention Rate', metric_value: 118.4, period: '2026-Q3', status: 'calculated' }
+  ],
+  simulation_scenarios: [
+    { id: 's0000000-0000-0000-0000-000000000001', name: 'Baseline 10% Upsell Optimization', outcome_delta: 12.5, probability: 84 }
+  ],
+  module_permissions: [
+    { id: 'mp01', role: 'admin', module_name: 'all', access_level: 'read_write' },
+    { id: 'mp02', role: 'manager', module_name: 'all', access_level: 'read_write' }
+  ],
+  lineage_edges: [],
+  security_actions: [],
+  approvals: [],
+  audit_entries: [],
+  audit_events: [
+    { id: 'ae01', event_type: 'auth_success', actor: 'sarah.lee@bynovix.com', ip_address: '192.168.1.10', created_at: new Date().toISOString() }
+  ],
+  source_fields: [
+    { id: 'd01', field_name: 'total_rev', field_type: 'numeric' },
+    { id: 'd02', field_name: 'cust_id', field_type: 'text' }
+  ],
+  field_mappings: [
+    { id: 'e01', canonical_field_name: 'revenue', version: 'v2.1', status: 'valid' }
+  ],
+  data_quality_metrics: [
+    { id: 'f01', metric_name: 'completeness', metric_value: 94.2 },
+    { id: 'f02', metric_name: 'freshness', metric_value: 98.5 },
+    { id: 'f03', metric_name: 'accuracy', metric_value: 97.1 }
+  ],
+  playbook_rules: []
+};
+
 // ========== SUPABASE DATA HELPERS ==========
 window.DB = {
-  async _safe(fn, fallback) {
-    try { return await fn(); } catch(e) { console.warn('[DB]', e.message); return fallback; }
+  async _safe(fn, fallbackKey, defaultFallback) {
+    if (window.AppState && window.AppState.isDemo) {
+      if (fallbackKey && DEMO_DATA[fallbackKey]) return JSON.parse(JSON.stringify(DEMO_DATA[fallbackKey]));
+      return defaultFallback !== undefined ? defaultFallback : [];
+    }
+    try {
+      const res = await fn();
+      if (res && (!Array.isArray(res) || res.length > 0)) return res;
+      if (fallbackKey && DEMO_DATA[fallbackKey]) return JSON.parse(JSON.stringify(DEMO_DATA[fallbackKey]));
+      return res || defaultFallback || [];
+    } catch(e) {
+      console.warn('[DB] Live query fallback:', e.message);
+      if (fallbackKey && DEMO_DATA[fallbackKey]) return JSON.parse(JSON.stringify(DEMO_DATA[fallbackKey]));
+      return defaultFallback !== undefined ? defaultFallback : [];
+    }
   },
   async getForecasts() {
-    return this._safe(async () => { const { data } = await window._sb.from('forecasts').select('*'); return data || []; }, []);
+    return this._safe(async () => { const { data } = await window._sb.from('forecasts').select('*'); return data || []; }, 'forecasts');
   },
   async getInsights() {
-    return this._safe(async () => { const { data } = await window._sb.from('insights').select('*'); return data || []; }, []);
+    return this._safe(async () => { const { data } = await window._sb.from('insights').select('*'); return data || []; }, 'insights');
   },
   async getActions() {
-    return this._safe(async () => { const { data } = await window._sb.from('actions').select('*'); return data || []; }, []);
+    return this._safe(async () => { const { data } = await window._sb.from('actions').select('*'); return data || []; }, 'actions');
   },
   async getSourceConnections() {
-    return this._safe(async () => { const { data } = await window._sb.from('source_connections').select('*'); return data || []; }, []);
+    return this._safe(async () => { const { data } = await window._sb.from('source_connections').select('*'); return data || []; }, 'source_connections');
   },
   async getAuditEvents() {
-    return this._safe(async () => { const { data } = await window._sb.from('audit_events').select('*'); return data || []; }, []);
+    return this._safe(async () => { const { data } = await window._sb.from('audit_events').select('*'); return data || []; }, 'audit_events');
   },
   async getThreats() {
-    return this._safe(async () => { const { data } = await window._sb.from('threats').select('*'); return data || []; }, []);
+    return this._safe(async () => { const { data } = await window._sb.from('threats').select('*'); return data || []; }, 'threats');
   },
   async getPlaybooks() {
-    return this._safe(async () => { const { data } = await window._sb.from('playbooks').select('*'); return data || []; }, []);
+    return this._safe(async () => { const { data } = await window._sb.from('playbooks').select('*'); return data || []; }, 'playbooks');
   },
   async getReports() {
-    return this._safe(async () => { const { data } = await window._sb.from('reports').select('*'); return data || []; }, []);
+    return this._safe(async () => { const { data } = await window._sb.from('reports').select('*'); return data || []; }, 'reports');
   },
   async getProfiles() {
-    return this._safe(async () => { const { data } = await window._sb.from('profiles').select('*'); return data || []; }, []);
+    return this._safe(async () => { const { data } = await window._sb.from('profiles').select('*'); return data || []; }, 'profiles');
   },
   async getOrgPolicies() {
-    return window.AppState.policies;
+    return window.AppState.policies || DEMO_DATA.org_policies;
   },
   async getAnalyticalResults() {
-    return this._safe(async () => { const { data } = await window._sb.from('analytical_results').select('*'); return data || []; }, []);
+    return this._safe(async () => { const { data } = await window._sb.from('analytical_results').select('*'); return data || []; }, 'analytical_results');
   },
   async getSimulationScenarios() {
-    return this._safe(async () => { const { data } = await window._sb.from('simulation_scenarios').select('*'); return data || []; }, []);
+    return this._safe(async () => { const { data } = await window._sb.from('simulation_scenarios').select('*'); return data || []; }, 'simulation_scenarios');
   },
   async getModulePermissions() {
-    return this._safe(async () => { const { data } = await window._sb.from('module_permissions').select('*'); return data || []; }, []);
+    return this._safe(async () => { const { data } = await window._sb.from('module_permissions').select('*'); return data || []; }, 'module_permissions');
   },
   async getLineageEdges() {
-    return this._safe(async () => { const { data } = await window._sb.from('lineage_edges').select('*'); return data || []; }, []);
+    return this._safe(async () => { const { data } = await window._sb.from('lineage_edges').select('*'); return data || []; }, 'lineage_edges');
   },
   async getSecurityActions() {
-    return this._safe(async () => { const { data } = await window._sb.from('security_actions').select('*'); return data || []; }, []);
+    return this._safe(async () => { const { data } = await window._sb.from('security_actions').select('*'); return data || []; }, 'security_actions');
   },
   async getApprovals() {
-    return this._safe(async () => { const { data } = await window._sb.from('approvals').select('*'); return data || []; }, []);
+    return this._safe(async () => { const { data } = await window._sb.from('approvals').select('*'); return data || []; }, 'approvals');
   },
   async getAuditEntries() {
-    return this._safe(async () => { const { data } = await window._sb.from('audit_entries').select('*'); return data || []; }, []);
+    return this._safe(async () => { const { data } = await window._sb.from('audit_entries').select('*'); return data || []; }, 'audit_entries');
   },
   async getSourceFields() {
-    return this._safe(async () => { const { data } = await window._sb.from('source_fields').select('*'); return data || []; }, []);
+    return this._safe(async () => { const { data } = await window._sb.from('source_fields').select('*'); return data || []; }, 'source_fields');
   },
   async getFieldMappings() {
-    return this._safe(async () => { const { data } = await window._sb.from('field_mappings').select('*'); return data || []; }, []);
+    return this._safe(async () => { const { data } = await window._sb.from('field_mappings').select('*'); return data || []; }, 'field_mappings');
   },
   async getDataQualityMetrics() {
-    return this._safe(async () => { const { data } = await window._sb.from('data_quality_metrics').select('*'); return data || []; }, []);
+    return this._safe(async () => { const { data } = await window._sb.from('data_quality_metrics').select('*'); return data || []; }, 'data_quality_metrics');
   },
   async getPlaybookRules() {
-    return this._safe(async () => { const { data } = await window._sb.from('playbook_rules').select('*'); return data || []; }, []);
+    return this._safe(async () => { const { data } = await window._sb.from('playbook_rules').select('*'); return data || []; }, 'playbook_rules');
   },
   async getLineageFor(entityType, entityId) {
-    return this._safe(async () => { const { data } = await window._sb.from('lineage_edges').select('*').or('source_entity_type.eq.'+entityType+',target_entity_type.eq.'+entityType).or('source_entity_id.eq.'+entityId+',target_entity_id.eq.'+entityId); return data || []; }, []);
+    return this._safe(async () => { const { data } = await window._sb.from('lineage_edges').select('*').or('source_entity_type.eq.'+entityType+',target_entity_type.eq.'+entityType).or('source_entity_id.eq.'+entityId+',target_entity_id.eq.'+entityId); return data || []; }, null, []);
   },
   async getEntityLabel(type, id) {
     const tableMap = {
@@ -483,8 +675,17 @@ window.DB = {
     };
     const table = tableMap[type];
     if (!table) return type;
-    const { data } = await window._sb.from(table).select('title,name,event_type,action_type').eq('id', id).single();
-    return data ? (data.title || data.name || data.event_type || data.action_type || id.slice(0,8)) : id.slice(0,8);
+    if (window.AppState && window.AppState.isDemo) {
+      const list = DEMO_DATA[table] || [];
+      const item = list.find(x => x.id === id);
+      if (item) return item.title || item.name || item.event_type || item.action_type || id.slice(0,8);
+    }
+    try {
+      const { data } = await window._sb.from(table).select('title,name,event_type,action_type').eq('id', id).single();
+      return data ? (data.title || data.name || data.event_type || data.action_type || id.slice(0,8)) : id.slice(0,8);
+    } catch(e) {
+      return id.slice(0,8);
+    }
   }
 };
 

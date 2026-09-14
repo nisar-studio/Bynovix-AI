@@ -1,0 +1,27 @@
+﻿{
+  "name": "bynovix-ai",
+  "version": "1.0.0",
+  "description": "Bynovix AI — Enterprise Intelligence Suite",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js",
+    "test": "node backend/tests/prod_smoke_test.js"
+  },
+  "keywords": [
+    "enterprise",
+    "intelligence",
+    "analytics",
+    "forecasting",
+    "governance",
+    "supabase"
+  ],
+  "author": "Bynovix Team",
+  "license": "MIT",
+  "dependencies": {
+    "archiver": "^8.0.0"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

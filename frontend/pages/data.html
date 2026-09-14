@@ -400,13 +400,16 @@
       sources.forEach(function(s){
         var statusColor = s.status==='connected'?'text-[#10b981]':s.status==='syncing'?'text-yellow-400':'text-red-400';
         var statusDot = s.status==='connected'?'bg-[#10b981]':s.status==='syncing'?'bg-yellow-400':'bg-red-400';
+        var safeName = window.escHtml ? window.escHtml(s.name) : s.name;
+        var safeType = window.escHtml ? window.escHtml(s.type) : s.type;
+        var safeStatus = window.escHtml ? window.escHtml(s.status) : s.status;
         html += '<tr class="border-b border-outline-variant hover:bg-surface/50 transition-colors">';
         html += '<td class="px-4 py-3"><div class="flex items-center gap-3">';
         html += '<span class="material-symbols-outlined text-primary">database</span>';
-        html += '<div><div class="font-semibold text-white">'+s.name+'</div>';
-        html += '<div class="text-xs text-gray-400">'+s.type+'</div></div></div></td>';
+        html += '<div><div class="font-semibold text-white">'+safeName+'</div>';
+        html += '<div class="text-xs text-gray-400">'+safeType+'</div></div></div></td>';
         html += '<td class="px-4 py-3"><div class="flex items-center gap-2"><span class="w-2 h-2 rounded-full '+statusDot+'"></span>';
-        html += '<span class="'+statusColor+' text-sm capitalize">'+s.status+'</span></div></td>';
+        html += '<span class="'+statusColor+' text-sm capitalize">'+safeStatus+'</span></div></td>';
         html += '<td class="px-4 py-3 text-gray-300">'+fmtN(s.records_count||0)+'</td>';
         html += '<td class="px-4 py-3 text-gray-400 text-sm">'+(s.last_sync_at?new Date(s.last_sync_at).toLocaleString():'Never')+'</td>';
         html += '<td class="px-4 py-3 text-right"><button class="text-gray-400 hover:text-primary transition-colors p-1">';
