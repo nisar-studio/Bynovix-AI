@@ -321,18 +321,20 @@ window.AppState = {
     }
   });
 
-  // Check existing session with timeout to avoid hanging when remote is unreachable
-  try {
-    const sessionPromise = window._sb.auth.getSession();
-    const sessionTimeout = new Promise((_, reject) => setTimeout(() => reject(new Error('session check timeout')), 2500));
-    const { data: { session } } = await Promise.race([sessionPromise, sessionTimeout]);
-    if (session) {
-      await loadUserProfile(session.user);
-      showApp();
+  // Check existing session in background (non-blocking)
+  (async function checkSession() {
+    try {
+      const sessionPromise = window._sb.auth.getSession();
+      const sessionTimeout = new Promise((_, reject) => setTimeout(() => reject(new Error('session check timeout')), 2500));
+      const { data: { session } } = await Promise.race([sessionPromise, sessionTimeout]);
+      if (session) {
+        await loadUserProfile(session.user);
+        showApp();
+      }
+    } catch (err) {
+      console.warn('[Auth] Session check offline/timed out:', err.message);
     }
-  } catch (err) {
-    console.warn('[Auth] Session check offline/timed out:', err.message);
-  }
+  })();
 
   // Login form handler
   loginForm.addEventListener('submit', async (e) => {
@@ -434,9 +436,6 @@ window.AppState = {
     } else if (user?.email) {
       userAvatar.textContent = user.email.substring(0, 2).toUpperCase();
     }
-    // Trigger initial page load
-    window.dispatchEvent(new HashChangeEvent('hashchange'));
-  }
     // Trigger initial page load
     window.dispatchEvent(new HashChangeEvent('hashchange'));
   }
