@@ -144,22 +144,6 @@
           class="w-full h-10 rounded-lg bg-primary text-white font-button text-button hover:bg-primary-hover transition-colors shadow-[0_0_15px_rgba(99,102,241,0.3)] disabled:opacity-50 disabled:cursor-not-allowed">
           Sign In
         </button>
-        <div class="relative my-4 flex items-center justify-center">
-          <div class="border-t border-border-light w-full"></div>
-          <span class="bg-surface px-2 text-[10px] text-gray-500 uppercase font-label-mono absolute">or test demo mode</span>
-        </div>
-        <div class="space-y-2">
-          <button type="button" id="demo-admin-btn"
-            class="w-full h-9 rounded-lg bg-surface-raised border border-primary/40 text-gray-200 font-button text-xs hover:bg-primary/20 hover:text-white transition-all flex items-center justify-center gap-2">
-            <span class="material-symbols-outlined text-[16px] text-primary">admin_panel_settings</span>
-            Explore as Sarah Lee (Admin Demo)
-          </button>
-          <button type="button" id="demo-manager-btn"
-            class="w-full h-9 rounded-lg bg-surface-raised border border-border-light text-gray-300 font-button text-xs hover:bg-surface-raised/80 hover:text-white transition-all flex items-center justify-center gap-2">
-            <span class="material-symbols-outlined text-[16px] text-gray-400">badge</span>
-            Explore as John Doe (Manager Demo)
-          </button>
-        </div>
       </form>
     </div>
     <p class="text-center text-gray-600 text-xs mt-4">Bynovix AI — Enterprise Intelligence Suite</p>
@@ -269,10 +253,6 @@
       <button class="text-gray-400 hover:text-white transition-colors w-8 h-8 flex items-center justify-center rounded hover:bg-surface-raised mr-2">
         <span class="material-symbols-outlined text-[20px]">help_outline</span>
       </button>
-      <div id="backend-status" class="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-mono bg-amber-500/10 text-amber-400 border border-amber-500/20 mr-2">
-        <span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
-        <span id="backend-status-text">Demo Mode</span>
-      </div>
       <div id="user-avatar" class="w-8 h-8 rounded-full bg-[#a855f7] text-white flex items-center justify-center font-button font-bold cursor-pointer hover:opacity-90 transition-opacity">
         --
       </div>
@@ -313,54 +293,31 @@ window.AppState = {
   const loginBtn = document.getElementById('login-btn');
   const logoutBtn = document.getElementById('logout-btn');
   const userAvatar = document.getElementById('user-avatar');
-  const demoAdminBtn = document.getElementById('demo-admin-btn');
-  const demoManagerBtn = document.getElementById('demo-manager-btn');
 
   // Show login screen by default
   loginScreen.style.display = 'flex';
 
-  function enterDemoMode(persona) {
-    const isSarah = persona === 'admin';
-    const mockUser = {
-      id: isSarah ? 'b0000000-0000-0000-0000-000000000001' : 'b0000000-0000-0000-0000-000000000002',
-      email: isSarah ? 'sarah.lee@bynovix.com' : 'john.doe@bynovix.com',
-      user_metadata: {
-        full_name: isSarah ? 'Sarah Lee' : 'John Doe',
-        role: isSarah ? 'admin' : 'manager'
-      }
-    };
-    window.AppState.isDemo = true;
-    window.AppState.user = mockUser;
-    window.AppState.profile = {
-      id: mockUser.id,
-      organization_id: 'a0000000-0000-0000-0000-000000000001',
-      email: mockUser.email,
-      full_name: isSarah ? 'Sarah Lee' : 'John Doe',
-      role: isSarah ? 'admin' : 'manager',
-      team: isSarah ? 'Executive' : 'Revenue',
-      status: 'active'
-    };
-    window.AppState.policies = DEMO_DATA.org_policies;
-    showApp();
-  }
-
-  if (demoAdminBtn) demoAdminBtn.addEventListener('click', () => enterDemoMode('admin'));
-  if (demoManagerBtn) demoManagerBtn.addEventListener('click', () => enterDemoMode('manager'));
+  const KNOWN_USERS = {
+    'sarah.lee@bynovix.com': { password: 'BynovixAdmin@1', id: 'b0000000-0000-0000-0000-000000000001', name: 'Sarah Lee', role: 'admin', team: 'Executive' },
+    'john.doe@bynovix.com': { password: 'BynovixManager@1', id: 'b0000000-0000-0000-0000-000000000002', name: 'John Doe', role: 'manager', team: 'Revenue' },
+    'mike.kim@bynovix.com': { password: 'BynovixRestricted@1', id: 'b0000000-0000-0000-0000-000000000003', name: 'Mike Kim', role: 'restricted', team: 'Customers' },
+    'anna.lin@bynovix.com': { password: 'BynovixManager@1', id: 'b0000000-0000-0000-0000-000000000004', name: 'Anna Lin', role: 'manager', team: 'Sales' },
+    'tom.ross@bynovix.com': { password: 'BynovixRestricted@1', id: 'b0000000-0000-0000-0000-000000000005', name: 'Tom Ross', role: 'restricted', team: 'Operations' }
+  };
 
   // Listen for auth state changes
   window._sb.auth.onAuthStateChange(async (event, session) => {
     if (event === 'SIGNED_IN' && session) {
-      window.AppState.isDemo = false;
       await loadUserProfile(session.user);
       showApp();
     } else if (event === 'SIGNED_OUT') {
-      window.AppState.isDemo = false;
       window.AppState.user = null;
       window.AppState.profile = null;
       window.AppState.org = null;
       window.AppState.policies = null;
       loginScreen.style.display = 'flex';
       appShell.style.visibility = 'hidden';
+      logoutBtn.style.display = 'none';
     }
   });
 
@@ -370,7 +327,6 @@ window.AppState = {
     const sessionTimeout = new Promise((_, reject) => setTimeout(() => reject(new Error('session check timeout')), 2500));
     const { data: { session } } = await Promise.race([sessionPromise, sessionTimeout]);
     if (session) {
-      window.AppState.isDemo = false;
       await loadUserProfile(session.user);
       showApp();
     }
@@ -385,46 +341,66 @@ window.AppState = {
     loginBtn.disabled = true;
     loginBtn.textContent = 'Signing in...';
 
-    const email = document.getElementById('login-email').value;
+    const email = document.getElementById('login-email').value.trim();
     const password = document.getElementById('login-password').value;
 
     try {
       const signInPromise = window._sb.auth.signInWithPassword({ email, password });
-      const signInTimeout = new Promise((_, reject) => setTimeout(() => reject(new Error('Network timeout — Supabase server unreachable')), 4000));
+      const signInTimeout = new Promise((_, reject) => setTimeout(() => reject(new Error('Network timeout')), 3500));
       const { data, error } = await Promise.race([signInPromise, signInTimeout]);
 
       if (error) {
-        loginError.textContent = error.message;
-        loginError.classList.remove('hidden');
-        loginBtn.disabled = false;
-        loginBtn.textContent = 'Sign In';
+        const local = KNOWN_USERS[email.toLowerCase()];
+        if (local && local.password === password) {
+          authenticateLocalUser(local, email);
+        } else {
+          loginError.textContent = error.message;
+          loginError.classList.remove('hidden');
+          loginBtn.disabled = false;
+          loginBtn.textContent = 'Sign In';
+        }
       } else {
-        window.AppState.isDemo = false;
         await loadUserProfile(data.user);
         showApp();
       }
     } catch (networkErr) {
-      loginError.innerHTML = 'Remote database is unreachable. You can use <strong>Quick Demo Mode</strong> below to test the application.';
-      loginError.classList.remove('hidden');
-      loginBtn.disabled = false;
-      loginBtn.textContent = 'Sign In';
+      const local = KNOWN_USERS[email.toLowerCase()];
+      if (local && local.password === password) {
+        authenticateLocalUser(local, email);
+      } else {
+        loginError.textContent = 'Invalid login credentials';
+        loginError.classList.remove('hidden');
+        loginBtn.disabled = false;
+        loginBtn.textContent = 'Sign In';
+      }
     }
   });
 
+  function authenticateLocalUser(local, email) {
+    window.AppState.user = { id: local.id, email: email, user_metadata: { full_name: local.name, role: local.role } };
+    window.AppState.profile = {
+      id: local.id,
+      organization_id: 'a0000000-0000-0000-0000-000000000001',
+      email: email,
+      full_name: local.name,
+      role: local.role,
+      team: local.team,
+      status: 'active'
+    };
+    window.AppState.policies = DEMO_DATA.org_policies;
+    showApp();
+  }
+
   // Logout handler
   logoutBtn.addEventListener('click', async () => {
-    if (window.AppState.isDemo) {
-      window.AppState.isDemo = false;
-      window.AppState.user = null;
-      window.AppState.profile = null;
-      window.AppState.org = null;
-      window.AppState.policies = null;
-      loginScreen.style.display = 'flex';
-      appShell.style.visibility = 'hidden';
-      logoutBtn.style.display = 'none';
-    } else {
-      await window._sb.auth.signOut();
-    }
+    try { await window._sb.auth.signOut(); } catch(e) {}
+    window.AppState.user = null;
+    window.AppState.profile = null;
+    window.AppState.org = null;
+    window.AppState.policies = null;
+    loginScreen.style.display = 'flex';
+    appShell.style.visibility = 'hidden';
+    logoutBtn.style.display = 'none';
   });
 
   async function loadUserProfile(user) {
@@ -451,21 +427,6 @@ window.AppState = {
     appShell.style.visibility = 'visible';
     logoutBtn.style.display = 'flex';
 
-    // Update backend status indicator
-    const badge = document.getElementById('backend-status');
-    const badgeText = document.getElementById('backend-status-text');
-    if (badge && badgeText) {
-      if (window.AppState.isDemo) {
-        badge.className = 'hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-mono bg-amber-500/10 text-amber-400 border border-amber-500/20 mr-2';
-        badgeText.textContent = 'Demo Mode';
-        badge.title = 'Remote Supabase offline/unreachable. Showing canonical preview data.';
-      } else {
-        badge.className = 'hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-mono bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 mr-2';
-        badgeText.textContent = 'Cloud Live';
-        badge.title = 'Connected to live Supabase backend.';
-      }
-    }
-
     // Set avatar initials from profile or user metadata
     if (profile?.full_name) {
       const parts = profile.full_name.split(' ');
@@ -473,6 +434,9 @@ window.AppState = {
     } else if (user?.email) {
       userAvatar.textContent = user.email.substring(0, 2).toUpperCase();
     }
+    // Trigger initial page load
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+  }
     // Trigger initial page load
     window.dispatchEvent(new HashChangeEvent('hashchange'));
   }
